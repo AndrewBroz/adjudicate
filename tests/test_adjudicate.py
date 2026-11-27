@@ -149,3 +149,19 @@ def test_question_fields():
     assert r.key == Cache.key("uk", it)
     r = question(Decision(it, None, 0.0, "no model configured"), "uk", 3, 5, 11, "msg", "p")
     assert r.suggestion is None and r.confidence is None
+
+
+def test_explain_opens_the_models_rule():
+    it = item()
+    it.explain, it.rule = "In British English, 'licence' is the noun.", "Choose KEEP for a name."
+    assert "Rule: In British English, 'licence' is the noun. Choose KEEP for a name.\n" in render_batch([it])
+    it.explain = ""
+    assert "Rule: Choose KEEP for a name.\n" in render_batch([it])
+
+
+def test_question_carries_explain():
+    it = item(options=("licence", "license"))
+    it.explain = "In British English, 'licence' is the noun."
+    r = question(Decision(it, None, 0.0, "no model configured"), "uk", 3, 5, 11, "msg", "p")
+    assert r.explain == "In British English, 'licence' is the noun."
+    assert Cache.key("uk", it) == Cache.key("uk", item(options=("licence", "license")))
