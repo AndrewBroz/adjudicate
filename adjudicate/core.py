@@ -114,7 +114,7 @@ class Cache:
     def put_user(self, key: str, choice: str, word: str = "", context: str = "") -> None:
         """Store the user's answer. `choice` may be free text or KEEP."""
         self.data[key] = {"word": word, "choice": choice, "decided_by": "user",
-                        "confidence": 1.0, "reason": "your answer", "context": context}
+                          "confidence": 1.0, "reason": "your answer", "context": context}
 
     def save(self) -> None:
         if self.path:
