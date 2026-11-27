@@ -54,6 +54,7 @@ class ReviewItem:
     confidence: float | None = None    # the model's confidence in that pick
     reason: str = ""                   # the model's reason
     key: str = ""                      # cache key under which an answer is stored
+    explain: str = ""                  # the rule in plain prose, for the person answering
 
 
 @dataclass(frozen=True)

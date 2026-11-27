@@ -47,6 +47,7 @@ class Item:
     start: int
     end: int
     source: str = "ambiguous"     # caller-defined tag for reporting
+    explain: str = ""             # the rule in plain prose for a person; the model reads it before `rule`
 
 
 @dataclass
@@ -83,7 +84,7 @@ def question(d: Decision, scope: str, line: int, start: int, end: int,
         options=tuple(o for o in d.item.options if o != "KEEP"), suggestion=d.suggestion,
         confidence=d.confidence if d.suggestion is not None else None,
         reason=d.reason.removeprefix(LOW_CONFIDENCE.format(d.confidence)),
-        key=Cache.key(scope, d.item))
+        key=Cache.key(scope, d.item), explain=d.item.explain)
 
 
 class Cache:
@@ -152,7 +153,7 @@ def render_batch(items: list[Item]) -> str:
         opts = " | ".join(o if o == "KEEP" else f"[{n}] {o}" for n, o in enumerate(it.options, 1))
         parts.append(
             f"Item {it.id} — word: \"{it.word}\" — options: {opts}\n"
-            f"Rule: {it.rule}\n"
+            f"Rule: {' '.join(r for r in (it.explain, it.rule) if r)}\n"
             f"Context: {it.context}")
     return "\n\n".join(parts)
 
