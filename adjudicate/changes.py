@@ -47,6 +47,13 @@ class ReviewItem:
     message: str
     check: str = ""
     pass_: str = ""
+    start: int | None = None           # 0-based code-point offset of the span
+    end: int | None = None             # exclusive
+    options: tuple[str, ...] = ()      # what the reader can pick; KEEP is never listed
+    suggestion: str | None = None      # the model's pick ("KEEP" allowed)
+    confidence: float | None = None    # the model's confidence in that pick
+    reason: str = ""                   # the model's reason
+    key: str = ""                      # cache key under which an answer is stored
 
 
 @dataclass(frozen=True)

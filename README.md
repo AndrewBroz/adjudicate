@@ -16,7 +16,8 @@ pip install adjudicate
 ```
 
 Modules: `llm` (OpenAI-compatible client and endpoint resolution), `core`
-(Item, Decision, Cache, `adjudicate`), `apply` (Edit, `apply_edits`),
+(Item, Decision, Cache, `adjudicate`, `question`; `Cache.put_user` records a
+user's answer, which a model decision never overwrites), `apply` (Edit, `apply_edits`),
 `context` (sentence context, Markdown prose regions; protected spans cover
 code, front matter, links, HTML and, for Obsidian, wikilinks and embeds,
 `%%comments%%`, `#tags`, `$maths$`, callout markers and `^block-ids`),

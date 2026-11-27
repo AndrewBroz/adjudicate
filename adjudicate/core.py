@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .changes import ReviewItem
 from .llm import Endpoint, LLMError
 
 SYSTEM_TEMPLATE = """{task}
@@ -21,6 +22,8 @@ For each item, choose exactly one option from its numbered list. {keep_rule}
 Answer with the option's number (or the word KEEP); never retype or paraphrase the option text.
 Respond with JSON only, in this shape:
 {{"decisions": [{{"id": 1, "choice": "<option number, or KEEP>", "confidence": 0.0, "reason": "<under 12 words>"}}]}}"""
+
+LOW_CONFIDENCE = "low confidence ({:.2f}): "   # prefix of a withheld decision's reason
 
 DEFAULT_KEEP_RULE = ("Choose KEEP when the marked text is already correct in context, is part of a "
                      "proper name, a title, a quotation, a URL or code, or when no option fits.")
@@ -50,6 +53,7 @@ class Decision:
     confidence: float
     reason: str
     cached: bool = False
+    suggestion: str | None = None  # the pick, when it was withheld for low confidence
 
     @property
     def replacement(self) -> str | None:
@@ -59,6 +63,24 @@ class Decision:
         if self.choice.lower() == self.item.word.lower():
             return None
         return self.choice
+
+    def withhold(self, min_confidence: float) -> None:
+        """Below `min_confidence`, drop the choice but keep it as the suggestion."""
+        if self.choice is not None and self.confidence < min_confidence:
+            self.suggestion = self.choice
+            self.reason = LOW_CONFIDENCE.format(self.confidence) + self.reason
+            self.choice = None
+
+
+def question(d: Decision, scope: str, line: int, start: int, end: int,
+             message: str, pass_: str) -> ReviewItem:
+    """The review item that asks the reader to decide what the model did not."""
+    return ReviewItem(
+        line, "undecided", message, check=d.item.source, pass_=pass_, start=start, end=end,
+        options=tuple(o for o in d.item.options if o != "KEEP"), suggestion=d.suggestion,
+        confidence=d.confidence if d.suggestion is not None else None,
+        reason=d.reason.removeprefix(LOW_CONFIDENCE.format(d.confidence)),
+        key=Cache.key(scope, d.item))
 
 
 class Cache:
@@ -82,9 +104,17 @@ class Cache:
         return self.data.get(k)
 
     def put(self, k: str, d: Decision) -> None:
+        """Store a model decision. A user's answer is never overwritten."""
+        if (self.data.get(k) or {}).get("decided_by") == "user":
+            return
         self.data[k] = {"word": d.item.word, "choice": d.choice,
                         "confidence": d.confidence, "reason": d.reason,
                         "context": d.item.context}
+
+    def put_user(self, key: str, choice: str, word: str = "", context: str = "") -> None:
+        """Store the user's answer. `choice` may be free text or KEEP."""
+        self.data[key] = {"word": word, "choice": choice, "decided_by": "user",
+                          "confidence": 1.0, "reason": "your answer", "context": context}
 
     def save(self) -> None:
         if self.path:
@@ -183,8 +213,10 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
     for it in items:
         k = Cache.key(scope, it)
         hit = cache.get(k)
-        if hit and hit.get("choice") in it.options:
-            decisions[it.id] = Decision(it, hit["choice"], float(hit.get("confidence", 1.0)),
+        user = bool(hit) and hit.get("decided_by") == "user" and isinstance(hit.get("choice"), str)
+        if hit and (user or hit.get("choice") in it.options):
+            confidence = 1.0 if user else float(hit.get("confidence", 1.0))
+            decisions[it.id] = Decision(it, hit["choice"], confidence,
                                         hit.get("reason", ""), cached=True)
         else:
             todo.append(it)
