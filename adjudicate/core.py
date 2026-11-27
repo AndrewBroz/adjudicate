@@ -6,8 +6,10 @@ The model picks one option per item. Anything else is rejected."""
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
+import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -117,9 +119,25 @@ class Cache:
                           "confidence": 1.0, "reason": "your answer", "context": context}
 
     def save(self) -> None:
-        if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.data, indent=1, ensure_ascii=False))
+        """Merge into the file on disk, so another process's entries survive.
+        This object's entries win, except that a user's answer on disk is
+        never replaced by one that is not the user's."""
+        if not self.path:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(f"{self.path}.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                merged = json.loads(self.path.read_text())
+            except (OSError, json.JSONDecodeError):
+                merged = {}
+            for k, v in self.data.items():
+                if (merged.get(k) or {}).get("decided_by") != "user" or v.get("decided_by") == "user":
+                    merged[k] = v
+            tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+            tmp.write_text(json.dumps(merged, indent=1, ensure_ascii=False))
+            os.replace(tmp, self.path)
+        self.data = merged
 
 
 def render_batch(items: list[Item]) -> str:
