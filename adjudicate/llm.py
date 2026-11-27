@@ -195,10 +195,11 @@ def _resolve_key_env(settings: dict) -> dict:
     return settings
 
 
-def list_models_detail(ep: Endpoint, timeout: float = 5.0) -> tuple[list[str] | None, str]:
-    """(every model id the server lists at /models, "") or, if that fails,
+def list_model_entries(ep: Endpoint, timeout: float = 5.0) -> tuple[list[dict] | None, str]:
+    """(every entry the server lists at /models, "") or, if that fails,
     (None, why): the HTTP status and the start of the body, or the
-    connection error."""
+    connection error. Each entry is a dict with a string id; a caller can
+    read its other fields, such as when the model was created."""
     req = urllib.request.Request(ep.url.rstrip("/") + "/models", headers=ep._headers())
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -219,8 +220,15 @@ def list_models_detail(ep: Endpoint, timeout: float = 5.0) -> tuple[list[str] | 
     items = data.get("data", []) if isinstance(data, dict) else []
     # A gateway routing any name (LiteLLM lists "*", "openai/*") offers a
     # pattern, not a model that can be requested.
-    return [m["id"] for m in items
-            if isinstance(m, dict) and m.get("id") and "*" not in m["id"]], ""
+    return [m for m in items if isinstance(m, dict) and isinstance(m.get("id"), str)
+            and m["id"] and "*" not in m["id"]], ""
+
+
+def list_models_detail(ep: Endpoint, timeout: float = 5.0) -> tuple[list[str] | None, str]:
+    """(every model id the server lists at /models, "") or, if that fails,
+    (None, why), as list_model_entries gives it."""
+    entries, why = list_model_entries(ep, timeout)
+    return (None if entries is None else [m["id"] for m in entries]), why
 
 
 def list_models(ep: Endpoint, timeout: float = 5.0) -> list[str] | None:
