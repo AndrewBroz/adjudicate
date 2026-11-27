@@ -6,6 +6,7 @@ The model picks one option per item. Anything else is rejected."""
 
 from __future__ import annotations
 
+import copy
 import fcntl
 import hashlib
 import json
@@ -88,12 +89,16 @@ def question(d: Decision, scope: str, line: int, start: int, end: int,
 class Cache:
     def __init__(self, path: Path | None):
         self.path = path
-        self.data: dict[str, dict] = {}
-        if path and path.exists():
-            try:
-                self.data = json.loads(path.read_text())
-            except json.JSONDecodeError:
-                self.data = {}
+        self.data: dict[str, dict] = self._read() if path else {}
+        self._loaded = copy.deepcopy(self.data)  # to tell what this object changed
+
+    def _read(self) -> dict[str, dict]:
+        """The file's entries; a missing, unreadable or non-object file is empty."""
+        try:
+            data = json.loads(self.path.read_text())
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
 
     @staticmethod
     def key(scope: str, item: Item) -> str:
@@ -120,24 +125,25 @@ class Cache:
 
     def save(self) -> None:
         """Merge into the file on disk, so another process's entries survive.
-        This object's entries win, except that a user's answer on disk is
-        never replaced by one that is not the user's."""
+        Only entries this object added or changed are written. They win,
+        except that a user's answer on disk is never replaced by one that
+        is not the user's."""
         if not self.path:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(f"{self.path}.lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            try:
-                merged = json.loads(self.path.read_text())
-            except (OSError, json.JSONDecodeError):
-                merged = {}
+            merged = self._read()
             for k, v in self.data.items():
+                if v == self._loaded.get(k):
+                    continue
                 if (merged.get(k) or {}).get("decided_by") != "user" or v.get("decided_by") == "user":
                     merged[k] = v
             tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
             tmp.write_text(json.dumps(merged, indent=1, ensure_ascii=False))
             os.replace(tmp, self.path)
         self.data = merged
+        self._loaded = copy.deepcopy(merged)
 
 
 def render_batch(items: list[Item]) -> str:

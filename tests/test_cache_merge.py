@@ -57,3 +57,28 @@ def test_invalid_json_on_disk_counts_as_empty(tmp_path):
     cache.data["k"] = {"choice": "KEEP"}
     cache.save()
     assert json.loads(path.read_text()) == {"k": {"choice": "KEEP"}}
+
+
+def test_unchanged_entries_do_not_overwrite_newer_ones_on_disk(tmp_path):
+    path = tmp_path / "cache.json"
+    seed = Cache(path)
+    seed.put_user("k", "A")
+    seed.save()
+    first, second = Cache(path), Cache(path)
+    second.put_user("k", "B")
+    second.save()
+    first.data["other"] = {"choice": "KEEP"}
+    first.save()
+    on_disk = json.loads(path.read_text())
+    assert on_disk["k"]["choice"] == "B" and "other" in on_disk
+    assert first.data == on_disk
+
+
+def test_non_object_json_on_disk_counts_as_empty(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text("[1, 2]")
+    cache = Cache(path)
+    assert cache.data == {}
+    cache.data["k"] = {"choice": "KEEP"}
+    cache.save()
+    assert json.loads(path.read_text()) == {"k": {"choice": "KEEP"}}
