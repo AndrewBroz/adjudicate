@@ -2,8 +2,8 @@ import os
 
 import pytest
 
-from adjudicate.llm import (ConfigError, Endpoint, list_models_detail, merge_layers,
-                            resolve_endpoint)
+from adjudicate.llm import (ConfigError, Endpoint, list_model_entries, list_models_detail,
+                            merge_layers, resolve_endpoint)
 
 
 def write(xdg, name, body):
@@ -245,6 +245,16 @@ def test_list_models_detail_gives_the_reason(server):
     assert models is None and why.startswith("HTTP 401") and "down" in why
     models, why = list_models_detail(Endpoint("http://127.0.0.1:9/v1", ""))
     assert models is None and why
+
+
+def test_list_model_entries_keeps_each_entry(server):
+    server.models = ["a", "*", "openai/*", "b"]
+    entries, why = list_model_entries(Endpoint(server.url, ""))
+    assert (entries, why) == ([{"id": "a"}, {"id": "b"}], "")
+    assert list_models_detail(Endpoint(server.url, "")) == (["a", "b"], "")
+    server.models_status = 500
+    entries, why = list_model_entries(Endpoint(server.url, ""))
+    assert entries is None and why.startswith("HTTP 500")
 
 
 def test_other_tables_are_ignored(isolated_llm_config):
