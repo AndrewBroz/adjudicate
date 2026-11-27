@@ -14,9 +14,9 @@ from .context import (FENCE, FRONT_MATTER, HTML_ENTITY, WIKILINK,  # noqa: F401
 from .changes import (Annotation, Change, ReviewItem, Skipped, apply_changes,  # noqa: F401
                       compose, derive_changes)
 from .core import (Cache, Decision, Item, adjudicate, decide_batch, parse_response,  # noqa: F401
-                   render_batch, system_prompt, DEFAULT_KEEP_RULE, match_choice)
+                   render_batch, system_prompt, DEFAULT_KEEP_RULE, match_choice, question)
 from .llm import ConfigError, Endpoint, LLMError, resolve_endpoint, strip_thinking  # noqa: F401
 from .setup import check_endpoint, run_setup  # noqa: F401
 from .dictionary import known, known_anywhere  # noqa: F401
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"

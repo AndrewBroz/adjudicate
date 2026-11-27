@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from adjudicate import Annotation, Change, apply_changes, compose, derive_changes
+from adjudicate import Annotation, Change, ReviewItem, apply_changes, compose, derive_changes
 
 
 def test_word_change_is_one_labelled_hunk():
@@ -215,3 +215,9 @@ def test_duplicate_annotations_of_one_edit_still_label_it():
            Annotation("that that", "that", "adjudicated")]
     [c] = derive_changes(before, after, ann, "proofix")
     assert (c.check, c.reason, c.decided_by) == ("adjudicated", "a typo", "model")
+
+
+def test_review_item_defaults():
+    r = ReviewItem(3, "alert", "m")
+    assert r.start is None and r.end is None and r.options == ()
+    assert r.suggestion is None and r.confidence is None and r.reason == "" and r.key == ""

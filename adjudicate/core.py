@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
+from .changes import ReviewItem
 from .llm import Endpoint, LLMError
 
 SYSTEM_TEMPLATE = """{task}
@@ -50,6 +51,7 @@ class Decision:
     confidence: float
     reason: str
     cached: bool = False
+    suggestion: str | None = None  # the pick, when it was withheld for low confidence
 
     @property
     def replacement(self) -> str | None:
@@ -59,6 +61,24 @@ class Decision:
         if self.choice.lower() == self.item.word.lower():
             return None
         return self.choice
+
+    def withhold(self, min_confidence: float) -> None:
+        """Below `min_confidence`, drop the choice but keep it as the suggestion."""
+        if self.choice is not None and self.confidence < min_confidence:
+            self.suggestion = self.choice
+            self.reason = f"low confidence ({self.confidence:.2f}): {self.reason}"
+            self.choice = None
+
+
+def question(d: Decision, scope: str, line: int, start: int, end: int,
+             message: str, pass_: str) -> ReviewItem:
+    """The review item that asks the reader to decide what the model did not."""
+    return ReviewItem(
+        line, "undecided", message, check=d.item.source, pass_=pass_, start=start, end=end,
+        options=tuple(o for o in d.item.options if o != "KEEP"), suggestion=d.suggestion,
+        confidence=d.confidence if d.suggestion is not None else None,
+        reason=d.reason.removeprefix(f"low confidence ({d.confidence:.2f}): "),
+        key=Cache.key(scope, d.item))
 
 
 class Cache:
@@ -82,9 +102,17 @@ class Cache:
         return self.data.get(k)
 
     def put(self, k: str, d: Decision) -> None:
+        """Store a model decision. A user's answer is never overwritten."""
+        if (self.data.get(k) or {}).get("decided_by") == "user":
+            return
         self.data[k] = {"word": d.item.word, "choice": d.choice,
                         "confidence": d.confidence, "reason": d.reason,
                         "context": d.item.context}
+
+    def put_user(self, k: str, choice: str, word: str = "", context: str = "") -> None:
+        """Store the user's answer. `choice` may be free text or KEEP."""
+        self.data[k] = {"word": word, "choice": choice, "decided_by": "user",
+                        "confidence": 1.0, "reason": "your answer", "context": context}
 
     def save(self) -> None:
         if self.path:
@@ -183,7 +211,8 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
     for it in items:
         k = Cache.key(scope, it)
         hit = cache.get(k)
-        if hit and hit.get("choice") in it.options:
+        if hit and (hit.get("choice") in it.options
+                    or (hit.get("decided_by") == "user" and isinstance(hit.get("choice"), str))):
             decisions[it.id] = Decision(it, hit["choice"], float(hit.get("confidence", 1.0)),
                                         hit.get("reason", ""), cached=True)
         else:

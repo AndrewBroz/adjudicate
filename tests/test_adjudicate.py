@@ -1,6 +1,6 @@
 import json
 
-from adjudicate.core import Cache, Decision, Item, adjudicate, parse_response, render_batch
+from adjudicate.core import Cache, Decision, Item, adjudicate, parse_response, question, render_batch
 from adjudicate.llm import Endpoint
 
 
@@ -84,3 +84,65 @@ def test_system_prompt_and_scope_key():
     assert "KEEP" in DEFAULT_KEEP_RULE
     a = Cache.key("us", item()); b = Cache.key("uk", item()); c = Cache.key("us", item(options=("x", "KEEP")))
     assert len({a, b, c}) == 3
+
+
+def test_put_user_entry():
+    c = Cache(None)
+    c.put_user("k", "licensed", "license", "ctx")
+    assert c.get("k") == {"word": "license", "choice": "licensed", "decided_by": "user",
+                          "confidence": 1.0, "reason": "your answer", "context": "ctx"}
+
+
+def test_user_free_text_hit():
+    c = Cache(None)
+    c.put_user(Cache.key("uk", item()), "licensed")
+    [d] = adjudicate(None, "uk", [item()], c)
+    assert (d.choice, d.confidence, d.cached, d.replacement) == ("licensed", 1.0, True, "licensed")
+
+
+def test_user_keep_hit_without_keep_option():
+    it = item(options=("licence", "license"))
+    c = Cache(None)
+    c.put_user(Cache.key("uk", it), "KEEP")
+    [d] = adjudicate(None, "uk", [it], c)
+    assert d.choice == "KEEP" and d.replacement is None
+
+
+def test_model_never_overwrites_user():
+    c = Cache(None)
+    k = Cache.key("uk", item())
+    c.put_user(k, "licensed")
+    c.put(k, Decision(item(), "license", 0.9, "m"))
+    assert c.get(k)["choice"] == "licensed"
+    ep = FakeEndpoint('{"decisions": []}')
+    [d] = adjudicate(ep, "uk", [item()], c)
+    assert ep.calls == 0 and d.choice == "licensed"
+
+
+def test_low_confidence_model_decision_cached():
+    c = Cache(None)
+    ep = FakeEndpoint('{"decisions": [{"id": 1, "choice": "licence", "confidence": 0.3, "reason": "noun"}]}')
+    adjudicate(ep, "uk", [item()], c)
+    assert c.get(Cache.key("uk", item()))["choice"] == "licence"
+
+
+def test_withhold_keeps_pick():
+    d = Decision(item(), "licence", 0.3, "noun")
+    d.withhold(0.8)
+    assert (d.choice, d.suggestion, d.reason) == (None, "licence", "low confidence (0.30): noun")
+    d = Decision(item(), "licence", 0.9, "noun")
+    d.withhold(0.8)
+    assert (d.choice, d.suggestion, d.reason) == ("licence", None, "noun")
+
+
+def test_question_fields():
+    it = item(options=("licence", "license"))
+    d = Decision(it, "licence", 0.3, "noun")
+    d.withhold(0.8)
+    r = question(d, "uk", 3, 5, 11, "msg", "p")
+    assert (r.line, r.kind, r.message, r.check, r.pass_) == (3, "undecided", "msg", "ambiguous", "p")
+    assert (r.start, r.end, r.options) == (5, 11, ("licence", "license"))
+    assert (r.suggestion, r.confidence, r.reason) == ("licence", 0.3, "noun")
+    assert r.key == Cache.key("uk", it)
+    r = question(Decision(it, None, 0.0, "no model configured"), "uk", 3, 5, 11, "msg", "p")
+    assert r.suggestion is None and r.confidence is None
