@@ -98,6 +98,9 @@ def test_user_free_text_hit():
     c.put_user(Cache.key("uk", item()), "licensed")
     [d] = adjudicate(None, "uk", [item()], c)
     assert (d.choice, d.confidence, d.cached, d.replacement) == ("licensed", 1.0, True, "licensed")
+    c.data[Cache.key("uk", item())]["confidence"] = 0.2   # hand-edited
+    [d] = adjudicate(None, "uk", [item()], c)
+    assert d.confidence == 1.0
 
 
 def test_user_keep_hit_without_keep_option():

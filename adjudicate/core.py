@@ -23,6 +23,8 @@ Answer with the option's number (or the word KEEP); never retype or paraphrase t
 Respond with JSON only, in this shape:
 {{"decisions": [{{"id": 1, "choice": "<option number, or KEEP>", "confidence": 0.0, "reason": "<under 12 words>"}}]}}"""
 
+LOW_CONFIDENCE = "low confidence ({:.2f}): "   # prefix of a withheld decision's reason
+
 DEFAULT_KEEP_RULE = ("Choose KEEP when the marked text is already correct in context, is part of a "
                      "proper name, a title, a quotation, a URL or code, or when no option fits.")
 
@@ -66,7 +68,7 @@ class Decision:
         """Below `min_confidence`, drop the choice but keep it as the suggestion."""
         if self.choice is not None and self.confidence < min_confidence:
             self.suggestion = self.choice
-            self.reason = f"low confidence ({self.confidence:.2f}): {self.reason}"
+            self.reason = LOW_CONFIDENCE.format(self.confidence) + self.reason
             self.choice = None
 
 
@@ -77,7 +79,7 @@ def question(d: Decision, scope: str, line: int, start: int, end: int,
         line, "undecided", message, check=d.item.source, pass_=pass_, start=start, end=end,
         options=tuple(o for o in d.item.options if o != "KEEP"), suggestion=d.suggestion,
         confidence=d.confidence if d.suggestion is not None else None,
-        reason=d.reason.removeprefix(f"low confidence ({d.confidence:.2f}): "),
+        reason=d.reason.removeprefix(LOW_CONFIDENCE.format(d.confidence)),
         key=Cache.key(scope, d.item))
 
 
@@ -109,9 +111,9 @@ class Cache:
                         "confidence": d.confidence, "reason": d.reason,
                         "context": d.item.context}
 
-    def put_user(self, k: str, choice: str, word: str = "", context: str = "") -> None:
+    def put_user(self, key: str, choice: str, word: str = "", context: str = "") -> None:
         """Store the user's answer. `choice` may be free text or KEEP."""
-        self.data[k] = {"word": word, "choice": choice, "decided_by": "user",
+        self.data[key] = {"word": word, "choice": choice, "decided_by": "user",
                         "confidence": 1.0, "reason": "your answer", "context": context}
 
     def save(self) -> None:
@@ -211,9 +213,10 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
     for it in items:
         k = Cache.key(scope, it)
         hit = cache.get(k)
-        if hit and (hit.get("choice") in it.options
-                    or (hit.get("decided_by") == "user" and isinstance(hit.get("choice"), str))):
-            decisions[it.id] = Decision(it, hit["choice"], float(hit.get("confidence", 1.0)),
+        user = bool(hit) and hit.get("decided_by") == "user" and isinstance(hit.get("choice"), str)
+        if hit and (user or hit.get("choice") in it.options):
+            confidence = 1.0 if user else float(hit.get("confidence", 1.0))
+            decisions[it.id] = Decision(it, hit["choice"], confidence,
                                         hit.get("reason", ""), cached=True)
         else:
             todo.append(it)
