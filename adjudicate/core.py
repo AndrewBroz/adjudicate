@@ -131,9 +131,10 @@ class Cache:
 
     def save(self) -> None:
         """Merge into the file on disk, so another process's entries survive.
-        Only entries this object added or changed are written. They win,
-        except that a user's answer on disk is never replaced by one that
-        is not the user's."""
+        Only entries this object added, changed or deleted are written. They
+        win, except that a user's answer on disk is never replaced by one that
+        is not the user's, and an entry is deleted only if it is on disk as
+        this object read it."""
         if not self.path:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +146,9 @@ class Cache:
                     continue
                 if (merged.get(k) or {}).get("decided_by") != "user" or v.get("decided_by") == "user":
                     merged[k] = v
+            for k in self._loaded.keys() - self.data.keys():
+                if merged.get(k) == self._loaded[k]:
+                    del merged[k]
             tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
             tmp.write_text(json.dumps(merged, indent=1, ensure_ascii=False))
             os.replace(tmp, self.path)
