@@ -179,3 +179,17 @@ def test_question_carries_explain():
     r = question(Decision(it, None, 0.0, "no model configured"), "uk", 3, 5, 11, "msg", "p")
     assert r.explain == "In British English, 'licence' is the noun."
     assert Cache.key("uk", it) == Cache.key("uk", item(options=("licence", "license")))
+
+
+def test_offer_keeps_the_pick_as_the_suggestion():
+    d = Decision(item(), "licence", 0.99, "noun")
+    d.offer()
+    assert (d.choice, d.suggestion, d.replacement) == (None, "licence", None)
+
+
+def test_a_users_answer_is_never_offered(tmp_path):
+    cache = Cache(tmp_path / "c.json")
+    cache.put_user(Cache.key("uk", item()), "licence", "license")
+    [d] = adjudicate(None, "uk", [item()], cache)
+    d.offer()
+    assert d.user and d.choice == "licence"
