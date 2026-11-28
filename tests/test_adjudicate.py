@@ -62,6 +62,20 @@ def test_replacement_none_for_keep_and_same_word():
     assert Decision(item(), "licence", 1, "").replacement == "licence"
 
 
+
+def test_replacement_applies_a_change_of_case_that_adds_capitals():
+    # a spelling answer "monday" -> "Monday" changes only the case: it is still a change
+    monday = Item(1, "monday", ("Monday", "Mondays"), "", "on monday", 1, 4, 9)
+    assert Decision(monday, "Monday", 1, "").replacement == "Monday"
+    shout = Item(1, "IPHONE", ("iPhone",), "", "an IPHONE", 1, 4, 9)
+    assert Decision(shout, "iPhone", 1, "").replacement == "iPhone"
+
+
+def test_replacement_keeps_a_capital_a_lowercase_option_would_drop():
+    # options are written in lower case; a capital at the start of a sentence stays
+    start = Item(1, "Licence", ("licence", "license"), "", "Licence to sell.", 1, 1, 7)
+    assert Decision(start, "licence", 1, "").replacement is None
+
 def test_no_endpoint_marks_undecided():
     ds = adjudicate(None, "uk", [item()], Cache(None))
     assert ds[0].choice is None and "no model" in ds[0].reason

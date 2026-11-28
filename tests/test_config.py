@@ -2,8 +2,8 @@ import os
 
 import pytest
 
-from adjudicate.llm import (ConfigError, Endpoint, list_model_entries, list_models_detail,
-                            merge_layers, resolve_endpoint)
+from adjudicate.llm import (ConfigError, Endpoint, configured_settings, list_model_entries,
+                            list_models_detail, merge_layers, resolve_endpoint)
 
 
 def write(xdg, name, body):
@@ -57,6 +57,22 @@ def test_app_config_beats_shared_env(isolated_llm_config, monkeypatch):
     monkeypatch.setenv("ADJUDICATE_LLM_MODEL", "s")
     write(isolated_llm_config, "stylefix", '[llm]\nurl = "http://app/v1"\nmodel = "a"\n')
     assert resolve_endpoint("stylefix").url == "http://app/v1"
+
+
+
+def test_configured_settings_are_the_layers_resolve_endpoint_merges(isolated_llm_config, monkeypatch):
+    path = write(isolated_llm_config, "adjudicate",
+                 '[llm]\nurl = "http://a/v1"\nmodel = "m1"\napi_key_env = "A_KEY"\ntimeout = 30\n')
+    write(isolated_llm_config, "proofix", '[llm]\nmodel = "m2"\n')
+    monkeypatch.delenv("A_KEY", raising=False)     # the variable is named, never read
+    s = configured_settings("proofix")
+    assert s["url"] == ("http://a/v1", str(path))
+    assert s["api_key_env"] == ("A_KEY", str(path))
+    assert s["timeout"][0] == 30 and s["model"][0] == "m2"
+
+
+def test_configured_settings_with_nothing_configured_are_empty(isolated_llm_config):
+    assert configured_settings("stylefix") == {}
 
 
 def test_flags_beat_everything(isolated_llm_config, monkeypatch):
