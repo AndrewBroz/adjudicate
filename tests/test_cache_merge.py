@@ -82,3 +82,28 @@ def test_non_object_json_on_disk_counts_as_empty(tmp_path):
     cache.data["k"] = {"choice": "KEEP"}
     cache.save()
     assert json.loads(path.read_text()) == {"k": {"choice": "KEEP"}}
+
+
+def test_a_deleted_entry_is_deleted_on_disk(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(json.dumps({"gone": {"choice": "a"}, "stays": {"choice": "b"}}))
+    cache = Cache(path)
+    del cache.data["gone"]
+    other = Cache(path)                       # another process adds an entry meanwhile
+    other.data["new"] = {"choice": "c"}
+    other.save()
+    cache.save()
+    assert set(json.loads(path.read_text())) == {"stays", "new"}
+    assert set(cache.data) == {"stays", "new"}
+
+
+def test_an_entry_changed_on_disk_since_it_was_read_is_not_deleted(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(json.dumps({"k": {"choice": "a"}}))
+    cache = Cache(path)
+    del cache.data["k"]
+    other = Cache(path)
+    other.data["k"] = {"choice": "b", "decided_by": "user"}
+    other.save()
+    cache.save()
+    assert json.loads(path.read_text())["k"]["choice"] == "b"
