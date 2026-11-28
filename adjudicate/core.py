@@ -57,7 +57,8 @@ class Decision:
     confidence: float
     reason: str
     cached: bool = False
-    suggestion: str | None = None  # the pick, when it was withheld for low confidence
+    suggestion: str | None = None  # the pick, when it was withheld or offered
+    user: bool = False            # a cached answer the user gave; never withheld or offered
 
     @property
     def replacement(self) -> str | None:
@@ -78,6 +79,13 @@ class Decision:
         if self.choice is not None and self.confidence < min_confidence:
             self.suggestion = self.choice
             self.reason = LOW_CONFIDENCE.format(self.confidence) + self.reason
+            self.choice = None
+
+    def offer(self) -> None:
+        """Drop the choice at any confidence and keep it as the suggestion, to be asked.
+        A user's own answer stays."""
+        if self.choice is not None and not self.user:
+            self.suggestion = self.choice
             self.choice = None
 
 
@@ -251,7 +259,7 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
         if hit and (user or hit.get("choice") in it.options):
             confidence = 1.0 if user else float(hit.get("confidence", 1.0))
             decisions[it.id] = Decision(it, hit["choice"], confidence,
-                                        hit.get("reason", ""), cached=True)
+                                        hit.get("reason", ""), cached=True, user=user)
         else:
             todo.append(it)
     if todo and ep is None:
