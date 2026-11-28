@@ -245,6 +245,20 @@ _FLAG_SOURCE = {"url": "--url", "model": "--model", "api_key": "key argument",
                 "timeout": "--timeout"}
 
 
+def configured_settings(app: str) -> dict:
+    """The settings `app` has without flags, as {key: (value, source)}: <APP>_LLM_*
+    variables, ~/.config/<app>/config.toml, ADJUDICATE_LLM_* variables and
+    ~/.config/adjudicate/config.toml, merged as resolve_endpoint merges them.
+    api_key_env stays the variable's name. Nothing is asked of a server."""
+    home = config_home()
+    return merge_layers([
+        env_layer(app.upper()),
+        read_config(home / app / "config.toml"),
+        env_layer("ADJUDICATE"),
+        read_config(home / "adjudicate" / "config.toml"),
+    ])
+
+
 def resolve_endpoint(app: str, preset: str = "auto", url: str | None = None,
                      model: str | None = None, key: str | None = None,
                      think: bool = False, timeout: float | None = None) -> Endpoint | None:
@@ -270,17 +284,7 @@ def resolve_endpoint(app: str, preset: str = "auto", url: str | None = None,
              (("url", url), ("model", model), ("api_key", key)) if v}
     if timeout is not None:
         flags["timeout"] = (timeout, _FLAG_SOURCE["timeout"])
-    if preset == "ollama":
-        settings = flags
-    else:
-        home = config_home()
-        settings = merge_layers([
-            flags,
-            env_layer(app.upper()),
-            read_config(home / app / "config.toml"),
-            env_layer("ADJUDICATE"),
-            read_config(home / "adjudicate" / "config.toml"),
-        ])
+    settings = flags if preset == "ollama" else merge_layers([flags, configured_settings(app)])
     settings = _resolve_key_env(settings)
     values = {k: v for k, (v, _) in settings.items()}
     sources = {"timeout": "default", "thinking_switch": "default",

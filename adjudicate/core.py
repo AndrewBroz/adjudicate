@@ -64,7 +64,12 @@ class Decision:
         """The text to substitute, or None to leave the word alone."""
         if self.choice is None or self.choice == "KEEP":
             return None
-        if self.choice.lower() == self.item.word.lower():
+        if self.choice == self.item.word:
+            return None
+        # Options are written in lower case, so an option that differs from the word
+        # only by dropping its capitals ("Licence" at the start of a sentence) leaves it
+        # alone. A change of case that adds capitals ("monday" -> "Monday") applies.
+        if self.choice.lower() == self.item.word.lower() and self.choice == self.choice.lower():
             return None
         return self.choice
 

@@ -45,6 +45,11 @@ server. With no `url` anywhere, a local Ollama is used if it is running with
 a model pulled; otherwise there is no model and callers fall back to
 listing items for review.
 
+`configured_settings(app)` gives layers 2 to 5 merged the same way, as
+`{key: (value, source)}`, without asking a server anything. `api_key_env`
+stays the variable's name. A tool uses it to keep the saved key when its
+user picks another model on the same server.
+
 ```toml
 [llm]
 url = "https://api.example.com/v1"   # any OpenAI-compatible base URL
