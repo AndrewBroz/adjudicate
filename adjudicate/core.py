@@ -83,8 +83,9 @@ class Decision:
 
     def offer(self) -> None:
         """Drop the choice at any confidence and keep it as the suggestion, to be asked.
-        A user's own answer stays."""
-        if self.choice is not None and not self.user:
+        Only a pick that would replace the word is asked. A pick that keeps the word
+        stays, and so does a user's own answer."""
+        if self.replacement is not None and not self.user:
             self.suggestion = self.choice
             self.choice = None
 

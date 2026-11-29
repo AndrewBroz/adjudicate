@@ -187,6 +187,13 @@ def test_offer_keeps_the_pick_as_the_suggestion():
     assert (d.choice, d.suggestion, d.replacement) == (None, "licence", None)
 
 
+def test_offer_leaves_a_pick_that_keeps_the_word():
+    for choice in ("KEEP", "license"):
+        d = Decision(item(), choice, 0.97, "a name")
+        d.offer()
+        assert (d.choice, d.suggestion, d.replacement) == (choice, None, None)
+
+
 def test_a_users_answer_is_never_offered(tmp_path):
     cache = Cache(tmp_path / "c.json")
     cache.put_user(Cache.key("uk", item()), "licence", "license")
