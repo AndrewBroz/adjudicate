@@ -200,3 +200,28 @@ def test_a_users_answer_is_never_offered(tmp_path):
     [d] = adjudicate(None, "uk", [item()], cache)
     d.offer()
     assert d.user and d.choice == "licence"
+
+
+def test_a_decision_made_under_another_rule_is_asked_again(tmp_path):
+    import dataclasses
+    ep = FakeEndpoint(json.dumps({"decisions": [{"id": 1, "choice": "KEEP", "confidence": 0.9}]}))
+    it = item(1)
+    adjudicate(ep, "uk", [it], Cache(tmp_path / "c.json"))
+    assert ep.calls == 1
+    adjudicate(ep, "uk", [it], Cache(tmp_path / "c.json"))
+    assert ep.calls == 1                                    # same rule: served from cache
+    changed = dataclasses.replace(it, rule="A better rule.")
+    ds = adjudicate(ep, "uk", [changed], Cache(tmp_path / "c.json"))
+    assert ep.calls == 2 and not ds[0].cached
+    # Without a model the old decision still stands.
+    other = dataclasses.replace(it, rule="Another rule.")
+    assert adjudicate(None, "uk", [other], Cache(tmp_path / "c.json"))[0].cached
+
+
+def test_a_users_answer_stands_whatever_the_rule(tmp_path):
+    import dataclasses
+    cache = Cache(tmp_path / "c.json")
+    cache.put_user(Cache.key("uk", item(1)), "KEEP")
+    ep = FakeEndpoint("{}")
+    d = adjudicate(ep, "uk", [dataclasses.replace(item(1), rule="New.")], cache)[0]
+    assert d.user and ep.calls == 0
