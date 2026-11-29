@@ -26,6 +26,18 @@ CALLOUT = re.compile(r"^[ \t]*(?:>[ \t]*)+\[![^\]\n]+\][+-]?", re.M)
 MATH_BLOCK = re.compile(r"\$\$.*?\$\$", re.S)
 MATH_INLINE = re.compile(r"(?<![\\$\w])\$(?=\S)[^$\n]*?(?<=\S)\$(?![\w$])")
 
+# Pandoc citations: "@key" or "@{key}". A key starts with a letter, digit or underscore;
+# punctuation from :.#$%&-+?<>~/ may join it only between word characters, so the full
+# stop in "as @smith2020 shows." is not part of the key. The lookbehind keeps email
+# addresses ("me@example.com") out.
+CITATION = re.compile(r"(?<![\w@])@(?:\{[^{}\n]*\}|\w+(?:[:.#$%&\-+?<>~/]\w+)*)")
+# Footnote labels, in references ("[^note]") and definitions ("[^note]:").
+FOOTNOTE = re.compile(r"\[\^[^\]\s]+\]")
+# Emphasised spans: *x*, _x_, **x**, __x__. Underscores must not touch a word
+# character outside, so "snake_case_name" is not emphasis.
+EMPHASIS = re.compile(r"(\*{1,2})(?=\S)([^*\n]+?)(?<=\S)\1|(?<!\w)(_{1,2})(?=\S)([^_\n]+?)(?<=\S)\3(?!\w)")
+_EMPHASIS_WORD = re.compile(r"[^\W\d_]+")
+
 # Pre-0.3 names, kept so an old consumer does not break mid-upgrade; removed in 0.4.
 _FENCE, _FRONT, _HTML_ENTITY = FENCE, FRONT_MATTER, HTML_ENTITY
 
@@ -75,9 +87,30 @@ def indented_code(text: str) -> list[tuple[int, int]]:
     return out
 
 
+def emphasis_spans(text: str) -> list[tuple[int, int]]:
+    """Emphasised spans (*x*, _x_, **x**, __x__), markers included. Emphasis marks
+    stress, but also the titles of works and words from other languages."""
+    return [m.span() for m in EMPHASIS.finditer(text)]
+
+
+def foreign_spans(text: str) -> list[tuple[int, int]]:
+    """Emphasised spans of two or more words, most of them not English, such as
+    "*Teor. Veroyatnost. i Primenen.*". A word is English if either shipped
+    dictionary knows it. One emphasised word is left out: it is as likely a
+    misspelling as a foreign term."""
+    from .dictionary import known_anywhere
+    out = []
+    for s, e in emphasis_spans(text):
+        words = _EMPHASIS_WORD.findall(text[s:e])
+        if len(words) >= 2 and sum(not known_anywhere(w) for w in words) * 2 > len(words):
+            out.append((s, e))
+    return out
+
+
 def protected_spans(text: str, entities: bool = True) -> list[tuple[int, int]]:
     """Spans no tool should edit: front matter, fenced, indented and inline code, link
-    targets, URLs, HTML comments and tags, HTML entities, and Obsidian syntax
+    targets, URLs, HTML comments and tags, HTML entities, Pandoc citations, footnote
+    labels, emphasised foreign text (foreign_spans), and Obsidian syntax
     (wikilinks/embeds, comments, tags, block ids, callout markers, inline and
     block maths)."""
     spans = []
@@ -85,12 +118,14 @@ def protected_spans(text: str, entities: bool = True) -> list[tuple[int, int]]:
     if m:
         spans.append((0, m.end()))
     rxs = [FENCE, _INLINE_CODE, _LINK_DEST, _URL, _HTML_COMMENT, _HTML_TAG,
-           WIKILINK, OBSIDIAN_COMMENT, TAG, BLOCK_ID, CALLOUT, MATH_BLOCK, MATH_INLINE]
+           WIKILINK, OBSIDIAN_COMMENT, TAG, BLOCK_ID, CALLOUT, MATH_BLOCK, MATH_INLINE,
+           CITATION, FOOTNOTE]
     if entities:
         rxs.append(HTML_ENTITY)
     for rx in rxs:
         spans.extend(m.span() for m in rx.finditer(text))
     spans.extend(indented_code(text))
+    spans.extend(foreign_spans(text))
     spans.sort()
     merged: list[tuple[int, int]] = []
     for s, e in spans:
@@ -161,6 +196,12 @@ def sentence_context(text: str, start: int, end: int, radius: int = 1,
 # Brackets are not sentence starts: "[Center for X](url)" and "(Centre for Y)"
 # keep their capital because of the name, so the word is adjudicated.
 _SENTENCE_START_PUNCT = set('.!?:"“‘\'')
+# A full stop after an abbreviation ends no sentence, so the next capital may be a
+# name: "Ann. Math. Stat.", "Proc. Natl. Acad. Sci.", "Dr. Center". An abbreviation
+# here is a capitalised word of two to five letters, or a common lower-case one.
+# This only turns a direct edit into a question, so a short name before a real full
+# stop ("met Bob. Then") costs one question.
+_ABBREVIATION = re.compile(r"(?:(?<![\w.])[A-Z][a-z]{1,4}|\b(?:al|cf|ed|eds|vol|vols|no|nos|pp|vs|ch|fig|e\.g|i\.e))\.$")
 
 
 def at_sentence_start(text: str, pos: int) -> bool:
@@ -172,6 +213,8 @@ def at_sentence_start(text: str, pos: int) -> bool:
     # Markdown markers: headings, list bullets, numbered items, blockquotes.
     if re.fullmatch(r"(#{1,6}|[-*+]|\d+[.)]|>|\|)", before):
         return True
+    if before[-1] == "." and _ABBREVIATION.search(before):
+        return False
     return before[-1] in _SENTENCE_START_PUNCT
 
 

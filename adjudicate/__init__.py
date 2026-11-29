@@ -8,7 +8,8 @@ splices the choice in. The toolkit behind stylefix and proofix.
 from .apply import Edit, apply_edits, line_offsets, match_case, to_offsets  # noqa: F401
 from .context import (FENCE, FRONT_MATTER, HTML_ENTITY, WIKILINK,  # noqa: F401
                       OBSIDIAN_COMMENT, TAG, BLOCK_ID, CALLOUT, MATH_BLOCK,
-                      MATH_INLINE, at_sentence_start, inside_quotes, map_prose,
+                      MATH_INLINE, CITATION, FOOTNOTE, at_sentence_start, emphasis_spans,
+                      foreign_spans, inside_quotes, map_prose,
                       paragraph_bounds, prose_regions, protected_spans,
                       sentence_context)
 from .changes import (Annotation, Change, ReviewItem, Skipped, apply_changes,  # noqa: F401
