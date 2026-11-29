@@ -17,7 +17,7 @@ pip install adjudicate
 
 Modules: `llm` (OpenAI-compatible client and endpoint resolution), `core`
 (Item, Decision, Cache, `adjudicate`, `question`; `Cache.put_user` records a
-user's answer, which a model decision never overwrites; `Cache.save` merges with the file on disk and also removes the entries this object deleted; `Decision.offer()` turns a decision into a question at any confidence, except a user's own answer), `apply` (Edit, `apply_edits`),
+user's answer, which a model decision never overwrites; a cached model decision whose item now has another rule or explanation is asked again when a model is configured; `Cache.save` merges with the file on disk and also removes the entries this object deleted; `Decision.offer()` turns a decision into a question at any confidence, except a user's own answer), `apply` (Edit, `apply_edits`), `context` (`protected_spans`, which covers Pandoc citations, footnote labels and emphasised foreign text; `foreign_spans`; `at_sentence_start`),
 `context` (sentence context, Markdown prose regions; protected spans cover
 code, front matter, links, HTML and, for Obsidian, wikilinks and embeds,
 `%%comments%%`, `#tags`, `$maths$`, callout markers and `^block-ids`),

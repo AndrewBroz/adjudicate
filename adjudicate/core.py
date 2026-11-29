@@ -122,6 +122,12 @@ class Cache:
         h = hashlib.sha256(f"{scope}|{item.word.lower()}|{'|'.join(item.options)}|{norm}".encode()).hexdigest()
         return h[:24]
 
+    @staticmethod
+    def rule_hash(item: Item) -> str:
+        """A short hash of what the model is told about the item. A model decision made
+        under other instructions is stale: the instructions may have been improved."""
+        return hashlib.sha256(f"{item.explain}|{item.rule}".encode()).hexdigest()[:12]
+
     def get(self, k: str) -> dict | None:
         return self.data.get(k)
 
@@ -131,7 +137,7 @@ class Cache:
             return
         self.data[k] = {"word": d.item.word, "choice": d.choice,
                         "confidence": d.confidence, "reason": d.reason,
-                        "context": d.item.context}
+                        "context": d.item.context, "rule": self.rule_hash(d.item)}
 
     def put_user(self, key: str, choice: str, word: str = "", context: str = "") -> None:
         """Store the user's answer. `choice` may be free text or KEEP."""
@@ -249,7 +255,8 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
                system: str | None = None, log_name: str = "adjudicate") -> list[Decision]:
     """Decide every item: from cache where possible, otherwise from the model
     in parallel batches. `scope` keys the cache; `system` is the task prompt
-    (see system_prompt)."""
+    (see system_prompt). A cached model decision whose item had another rule or
+    explanation is asked again when there is a model."""
     system = system or system_prompt("You are a meticulous copy editor.")
     decisions: dict[int, Decision] = {}
     todo: list[Item] = []
@@ -257,7 +264,10 @@ def adjudicate(ep: Endpoint | None, scope: str, items: list[Item], cache: Cache,
         k = Cache.key(scope, it)
         hit = cache.get(k)
         user = bool(hit) and hit.get("decided_by") == "user" and isinstance(hit.get("choice"), str)
-        if hit and (user or hit.get("choice") in it.options):
+        # A model decision made under other instructions is asked again when a model is
+        # there to ask; without one it still stands. A user's answer always stands.
+        stale = not user and ep is not None and bool(hit) and hit.get("rule") != Cache.rule_hash(it)
+        if hit and not stale and (user or hit.get("choice") in it.options):
             confidence = 1.0 if user else float(hit.get("confidence", 1.0))
             decisions[it.id] = Decision(it, hit["choice"], confidence,
                                         hit.get("reason", ""), cached=True, user=user)

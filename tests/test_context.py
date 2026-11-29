@@ -132,3 +132,35 @@ def test_indented_lines_that_are_not_code_stay_prose():
     assert _protected("Prose.\n\n   not code\n") == []
     # a new paragraph ends the list: indented text after it is code again
     assert _protected("- item\n\nProse.\n\n    code\n") == ["    code\n"]
+
+
+def _protected(text):
+    from adjudicate import protected_spans
+    return [text[s:e] for s, e in protected_spans(text)]
+
+
+def test_citation_keys_are_protected():
+    text = ("As shown [@ThisThatOtherThing; @doe-behavior, p. 4] and [-@smith:organization], "
+            "as @recieve2020 shows. Mail me@example.com about @{Odd Key}.\n")
+    assert _protected(text) == ["@ThisThatOtherThing", "@doe-behavior", "@smith:organization",
+                                "@recieve2020", "@{Odd Key}"]
+
+
+def test_footnote_labels_are_protected():
+    text = "It holds.[^ThisThatNote]\n\n[^ThisThatNote]: A note on the organization.\n"
+    assert _protected(text) == ["[^ThisThatNote]", "[^ThisThatNote]"]
+
+
+def test_emphasised_foreign_text_is_protected():
+    from adjudicate import foreign_spans
+    text = ("Vapnik, *Teor. Veroyatnost. i Primenen.* 16:2; Parzen, *Ann. Math. Stat.*; "
+            "I *really* mean _the colour_; a *Weltanschauung*; snake_case_name.\n")
+    assert [text[s:e] for s, e in foreign_spans(text)] == ["*Teor. Veroyatnost. i Primenen.*"]
+
+
+def test_a_full_stop_after_an_abbreviation_starts_no_sentence():
+    text = "Parzen, Ann. Math. Stat. 33; Proc. Natl. Acad. Sci.; see Dr. Center; et al. Center. It ends. Center\n"
+    for word, start in [("Math", False), ("Stat", False), ("Natl", False), ("Acad", False),
+                        ("Sci", False), ("Center;", False), ("Center.", False)]:
+        assert at_sentence_start(text, text.index(word)) is start, word
+    assert at_sentence_start(text, text.rindex("Center"))
